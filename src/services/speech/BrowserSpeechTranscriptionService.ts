@@ -49,6 +49,7 @@ export class BrowserSpeechTranscriptionService implements SpeechTranscriptionSer
   private microphoneService = new MicrophoneService();
   private shouldKeepListening = false;
   private restartTimer?: number;
+  private recentFinals: Array<{ normalized: string; createdAt: number }> = [];
 
   get isSupported(): boolean {
     return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -73,6 +74,7 @@ export class BrowserSpeechTranscriptionService implements SpeechTranscriptionSer
     }
 
     callbacks.onMicrophoneReady?.(microphone.label || 'Microfono detectado');
+    this.recentFinals = [];
     this.shouldKeepListening = true;
     callbacks.onStatusChange?.('requesting-permission');
     this.createRecognition();
@@ -119,7 +121,11 @@ export class BrowserSpeechTranscriptionService implements SpeechTranscriptionSer
         }
 
         if (result.isFinal) {
-          this.callbacks?.onSegment(this.createSegment(transcript, result[0]?.confidence));
+          const dedupedTranscript = this.getNewFinalText(transcript);
+
+          if (dedupedTranscript) {
+            this.callbacks?.onSegment(this.createSegment(dedupedTranscript, result[0]?.confidence));
+          }
         } else {
           interimText = `${interimText} ${transcript}`.trim();
         }
@@ -175,6 +181,47 @@ export class BrowserSpeechTranscriptionService implements SpeechTranscriptionSer
     }
   }
 
+  private getNewFinalText(text: string): string | undefined {
+    const normalized = normalizeTranscript(text);
+
+    if (!normalized) {
+      return undefined;
+    }
+
+    const now = Date.now();
+    this.recentFinals = this.recentFinals.filter((item) => now - item.createdAt < 12_000);
+
+    const last = this.recentFinals[this.recentFinals.length - 1];
+
+    if (this.recentFinals.some((item) => item.normalized === normalized)) {
+      return undefined;
+    }
+
+    if (last?.normalized && last.normalized.startsWith(normalized)) {
+      return undefined;
+    }
+
+    if (last?.normalized && normalized.startsWith(`${last.normalized} `)) {
+      const suffix = extractTokenSuffix(text, last.normalized);
+
+      if (!suffix) {
+        return undefined;
+      }
+
+      const suffixNormalized = normalizeTranscript(suffix);
+
+      if (!suffixNormalized) {
+        return undefined;
+      }
+
+      this.recentFinals.push({ normalized: suffixNormalized, createdAt: now });
+      return suffix;
+    }
+
+    this.recentFinals.push({ normalized, createdAt: now });
+    return text;
+  }
+
   private createSegment(text: string, confidence?: number): SegmentoTranscripcion {
     const now = new Date().toISOString();
 
@@ -188,4 +235,26 @@ export class BrowserSpeechTranscriptionService implements SpeechTranscriptionSer
       source: 'browser',
     };
   }
+}
+
+function normalizeTranscript(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function extractTokenSuffix(originalText: string, previousNormalized: string): string {
+  const originalTokens = originalText.trim().split(/\s+/);
+  const normalizedTokens = normalizeTranscript(originalText).split(' ');
+  const previousTokens = previousNormalized.split(' ');
+
+  if (previousTokens.some((token, index) => normalizedTokens[index] !== token)) {
+    return originalText;
+  }
+
+  return originalTokens.slice(previousTokens.length).join(' ').trim();
 }

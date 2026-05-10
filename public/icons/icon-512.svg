@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Escandallos">
+  <rect width="512" height="512" rx="96" fill="#1f3a3d"/>
+  <path d="M146 190c0-60.8 49.2-110 110-110s110 49.2 110 110v76c0 60.8-49.2 110-110 110s-110-49.2-110-110v-76Z" fill="#f5f2eb"/>
+  <path d="M204 195c0-28.7 23.3-52 52-52s52 23.3 52 52v72c0 28.7-23.3 52-52 52s-52-23.3-52-52v-72Z" fill="#d7684b"/>
+  <path d="M116 266c0 77.3 62.7 140 140 140s140-62.7 140-140" fill="none" stroke="#f5f2eb" stroke-width="32" stroke-linecap="round"/>
+  <path d="M256 406v58" stroke="#f5f2eb" stroke-width="32" stroke-linecap="round"/>
+</svg>
